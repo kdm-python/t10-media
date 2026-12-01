@@ -17,3 +17,16 @@ wheels/
 *.gif
 *.mp4
 *.mov
+
+# Local database
+data/
+*.sqlite
+
+# Local tooling and SQLite sidecars
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
