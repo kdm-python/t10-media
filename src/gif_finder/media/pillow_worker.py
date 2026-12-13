@@ -10,7 +10,7 @@ from typing import BinaryIO
 from PIL import Image, __version__
 
 from .containers import identify
-from .inspection import Inspection, InspectionLimits, MediaInputError
+from .inspection import Inspection, InspectionLimits, MediaInputError, UnsupportedMediaError
 
 
 def examine(file: BinaryIO, limits: InspectionLimits) -> Inspection:
@@ -91,6 +91,9 @@ def main() -> int:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             inspection = examine(sys.stdin.buffer, limits)
+    except UnsupportedMediaError as exc:
+        print(exc)
+        return 3
     except MediaInputError as exc:
         print(exc)
         return 2

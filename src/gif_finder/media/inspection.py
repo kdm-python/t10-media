@@ -17,6 +17,14 @@ class MediaInputError(ValueError):
     """The supplied content is empty, invalid, unsupported, or exceeds a limit."""
 
 
+class MediaTooLargeError(MediaInputError):
+    """The original's byte size exceeds the configured limit."""
+
+
+class UnsupportedMediaError(MediaInputError):
+    """The original's content is not GIF or WebP."""
+
+
 @dataclass(frozen=True)
 class InspectionLimits:
     max_bytes: int
@@ -84,7 +92,7 @@ def copy_and_hash(source: BinaryIO, destination: BinaryIO, max_bytes: int) -> Fi
     while chunk := source.read(1024 * 1024):
         size += len(chunk)
         if size > max_bytes:
-            raise MediaInputError(f"Media exceeds the configured {max_bytes}-byte limit")
+            raise MediaTooLargeError(f"Media exceeds the configured {max_bytes}-byte limit")
         digest.update(chunk)
         destination.write(chunk)
     if not size:
@@ -111,6 +119,8 @@ def inspect_media(file: BinaryIO, limits: InspectionLimits) -> Inspection:
     except subprocess.TimeoutExpired as exc:
         raise MediaInputError("Media inspection timed out") from exc
 
+    if result.returncode == 3:
+        raise UnsupportedMediaError(result.stdout.decode().strip())
     if result.returncode == 2:
         raise MediaInputError(result.stdout.decode().strip())
     if result.returncode:

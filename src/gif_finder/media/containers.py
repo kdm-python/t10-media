@@ -2,7 +2,7 @@
 
 from typing import BinaryIO
 
-from .inspection import InspectionLimits, MediaInputError
+from .inspection import InspectionLimits, MediaInputError, UnsupportedMediaError
 
 
 def _read(file: BinaryIO, count: int) -> bytes:
@@ -110,4 +110,4 @@ def identify(file: BinaryIO, limits: InspectionLimits) -> tuple[str, int]:
         return "GIF", _gif_frames(file, limits)
     if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
         return "WEBP", _webp_frames(file, size, limits)
-    raise MediaInputError("Unsupported media content. Expected GIF or WebP")
+    raise UnsupportedMediaError("Unsupported media content. Expected GIF or WebP")

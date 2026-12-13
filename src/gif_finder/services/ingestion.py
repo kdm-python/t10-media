@@ -28,6 +28,8 @@ class DuplicateMediaError(ValueError):
 class ImportedMedia:
     media_id: UUID
     storage_key: str
+    media: Media
+    tags: tuple[str, ...]
 
 
 def _original_filename(value: str | None) -> str | None:
@@ -81,7 +83,7 @@ class MediaIngestor:
             )
 
             try:
-                with Session(self.engine) as session, session.begin():
+                with Session(self.engine, expire_on_commit=False) as session, session.begin():
                     session.add(media)
                     # Start with a write so SQLite serializes writers before tag lookup.
                     session.flush()
@@ -119,4 +121,4 @@ class MediaIngestor:
         )
         for warning in result.warnings:
             log.warning("Inspection warning | id={} | {}", media_id, warning)
-        return ImportedMedia(media_id, key)
+        return ImportedMedia(media_id, key, media, tuple(tags[name].name for name in labels))

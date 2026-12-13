@@ -1,4 +1,4 @@
-"""Run with: uv run inspect_media.py PATH."""
+"""Run with: uv run inspect_media.py PATH or uv run inspect_media.py --upload PATH."""
 
 from gif_finder.media.cli import main
 

@@ -8,6 +8,9 @@ from loguru import logger
 
 class InterceptHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
+        # HTTP client diagnostics can include signed URLs and request headers.
+        if record.name.split(".")[0] in {"httpx", "httpcore"} and record.levelno < logging.WARNING:
+            return
         try:
             level = logger.level(record.levelname).name
         except ValueError:

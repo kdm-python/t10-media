@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     media_max_frames: PositiveInt = 2000
     media_max_decoded_pixels: PositiveInt = 500_000_000
     media_inspection_timeout_seconds: PositiveInt = 30
+    import_max_concurrent: PositiveInt = 4
+    import_upload_timeout_seconds: PositiveInt = 60
+    import_download_timeout_seconds: PositiveInt = 30
 
     @field_validator("sqlite_db_path", "data_path", "test_data_path", mode="after")
     @classmethod

@@ -1,8 +1,7 @@
 # GIF Finder
 
 Local catalog for GIF and WebP media. The backend has a SQLite catalog, a
-standalone inspection CLI, and an ingestion service for validated originals.
-The import API, catalog endpoints, and frontend are planned for later stages.
+standalone inspection CLI, and an API for importing validated originals.
 
 ## Local setup
 
@@ -35,6 +34,9 @@ working directory. Paths beginning with `~` expand to the current user's home.
 | `MEDIA_MAX_FRAMES` | `2000` | Maximum frames per original |
 | `MEDIA_MAX_DECODED_PIXELS` | `500000000` | Maximum canvas pixels multiplied by frame count |
 | `MEDIA_INSPECTION_TIMEOUT_SECONDS` | `30` | Maximum time for the decoder subprocess |
+| `IMPORT_MAX_CONCURRENT` | `4` | Simultaneous imports per server process |
+| `IMPORT_UPLOAD_TIMEOUT_SECONDS` | `60` | Maximum time to receive an import request body |
+| `IMPORT_DOWNLOAD_TIMEOUT_SECONDS` | `30` | Maximum time for URL download, including DNS and connection |
 | `LOG_LEVEL` | `INFO` | Loguru level, case insensitive |
 | `POSTGRES_DB_URL` | — | Reserved and ignored; PostgreSQL deployment is deferred |
 
@@ -59,6 +61,46 @@ duration. Missing timing yields null summary values. Encoded zero delays are
 preserved and may play differently in a browser. Invalid or over-limit inputs
 produce an error on stderr and a nonzero exit code. Inspection uses an anonymous
 temporary snapshot and does not touch the catalog or configured media root.
+
+## Import a file
+
+A running server exposes both import endpoints in `/docs`. Send the file as
+multipart form data and repeat the `tags` field for multiple tags.
+
+```sh
+curl --fail-with-body -sS http://localhost:8050/api/v1/media \
+  -F 'file=@tests/fixtures/webp/jason_get_in.webp' \
+  -F 'tags=dance' -F 'tags=reaction'
+```
+
+The CLI can upload the same file.
+
+```sh
+uv run inspect_media.py --upload tests/fixtures/webp/jason_get_in.webp --tag dance
+```
+
+Repeat `--tag` to supply multiple tags. The CLI uses `cli-upload` when you omit
+tags and accepts `--api-url` to target a different server. It prints successful
+imports as JSON and reports failures to stderr with a nonzero exit code.
+
+For a direct file URL, send JSON to `POST /api/v1/media/import-url`.
+
+```json
+{"url": "https://example.com/reaction.webp", "tags": ["reaction"]}
+```
+
+The server accepts public HTTPS destinations on port 443 and requires a direct
+response, without redirects. It uses the URL path for the original filename
+when one is present. The download URL is kept out of the catalog, so signed
+links can be used for import. Supply the optional `source_url` field if you
+want to record a separate source link. Both endpoints accept optional
+`title`, `description`, and `author_id` fields and require one to five distinct tags.
+
+Both routes return HTTP 201 with the media ID and inspected metadata.
+An exact duplicate returns HTTP 409 with the existing `media_id`. A request or
+original over the size limit returns 413, unsupported media returns 415, and
+invalid metadata or malformed GIF/WebP returns 422. Download failures return
+502 or 504, and a busy server returns 503 with a retry hint.
 
 ## Ingestion and storage
 
