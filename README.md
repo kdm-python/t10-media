@@ -1,9 +1,8 @@
 # GIF Finder
 
-Local catalog for GIF and WebP media. Stage 1 implements configuration, logging,
-SQLite sessions, the catalog schema, Alembic migrations, and a minimal FastAPI
-application. Importing, catalog editing/search endpoints, media processing, and
-the frontend are subsequent stages.
+Local catalog for GIF and WebP media. The backend has a SQLite catalog, a
+standalone inspection CLI, and an ingestion service for validated originals.
+The import API, catalog endpoints, and frontend are planned for later stages.
 
 ## Local setup
 
@@ -17,7 +16,7 @@ uv run gif-finder
 ```
 
 Open http://localhost:8050/docs for API documentation and
-http://localhost:8050/healthz for the application/database connectivity check.
+http://localhost:8050/health for the application/database connectivity check.
 The health check checks connectivity, not whether migrations are current.
 Migrations are explicit: application startup never creates or changes tables.
 
@@ -29,16 +28,52 @@ working directory. Paths beginning with `~` expand to the current user's home.
 | --- | --- | --- |
 | `MODE` | `test` | Only local test mode is supported in this stage |
 | `SQLITE_DB_PATH` | `data/giffinder.db` | Local persistent SQLite database |
-| `DATA_PATH` | `~/.t10-media` | External application media root, also in test mode |
-| `TEST_DATA_PATH` | `./data` | Reserved fixture/scratch setting; not the application media root |
+| `DATA_PATH` | unset | Override the media root in test mode |
+| `TEST_DATA_PATH` | `~/.t10-media` | Media root in test mode when `DATA_PATH` is blank or unset |
+| `MEDIA_MAX_BYTES` | `67108864` | Maximum bytes per original (64 MiB) |
+| `MEDIA_MAX_DIMENSION` | `4096` | Maximum canvas width or height in pixels |
+| `MEDIA_MAX_FRAMES` | `2000` | Maximum frames per original |
+| `MEDIA_MAX_DECODED_PIXELS` | `500000000` | Maximum canvas pixels multiplied by frame count |
+| `MEDIA_INSPECTION_TIMEOUT_SECONDS` | `30` | Maximum time for the decoder subprocess |
 | `LOG_LEVEL` | `INFO` | Loguru level, case insensitive |
 | `POSTGRES_DB_URL` | — | Reserved and ignored; PostgreSQL deployment is deferred |
 
-Stage 1 creates the database's parent directory as necessary. It does not create
-or write to the external media directory. Automated tests override application
-paths with temporary directories and never use your catalog or media root.
+Ingestion creates the media directory on the first import. Automated tests use
+temporary directories for the catalog and media files.
 SQLite connections enable foreign keys, WAL, a five-second busy timeout, and
 explicit transaction control for Python's sqlite3 driver.
+
+## Inspect a file
+
+Run this from the repository root:
+
+```sh
+uv run inspect_media.py "/path/to/a-file.webp"
+```
+
+The CLI prints JSON to stdout, including the original filename, SHA-256, byte
+size, dimensions, frame count, raw frame delays, duration for one cycle,
+average FPS, loop metadata, and whether a decoded frame contains transparency.
+It accepts GIF and WebP by file contents. Static images have no FPS or cycle
+duration. Missing timing yields null summary values. Encoded zero delays are
+preserved and may play differently in a browser. Invalid or over-limit inputs
+produce an error on stderr and a nonzero exit code. Inspection uses an anonymous
+temporary snapshot and does not touch the catalog or configured media root.
+
+## Ingestion and storage
+
+`MediaIngestor.ingest()` accepts a binary stream and validated `ImportMetadata`.
+It stages and hashes the bytes, checks for an exact duplicate, and decodes all
+frames in a separate process before publishing the original. It then commits the
+catalog entry, file locator, and tag links in one database transaction.
+`DuplicateMediaError` carries the existing media ID, including for trashed items.
+
+Originals use relative keys such as `originals/ab/cd/<sha256>.webp`. The original
+filename is recorded separately. The staging and originals directories are
+private, and both must be on the same filesystem for atomic publication.
+Failed imports remove their staging file. If the database fails after file
+publication, the verified original remains available for a retry. This avoids
+deleting a file that a concurrent import may have registered.
 
 ## Schema
 
@@ -47,14 +82,14 @@ explicit transaction control for Python's sqlite3 driver.
   timestamps. `original_filename` preserves the supplied name independently of
   any eventual download name or storage key.
 - `media_file`: storage backend/key and role, unique per `(media_id, role)`.
-  The initial role will be `original`; future thumbnails/previews get other roles.
+  The initial role is `original`; future thumbnails/previews get other roles.
 - `author`: editable Discord username and optional unique Discord user ID.
 - `tag`: display name and unique normalized name.
 - `media_tag`: composite-key many-to-many association, indexed in both directions.
 
 Foreign keys cascade media deletion to its file locators and tag links. Authors
-and tags referenced by media cannot be deleted. File bytes will be managed by a
-future storage service: database cascades alone do not remove filesystem files.
+and tags referenced by media cannot be deleted. Physical file removal will be
+part of the later catalog lifecycle service.
 
 Technical fields include dimensions, byte size, frame count, animation status,
 nullable cycle duration/FPS/timing summaries, transparency, raw loop count and
@@ -65,12 +100,9 @@ Timestamps must be timezone-aware and round-trip as UTC, including on SQLite.
 Application defaults generate IDs/timestamps; raw SQL writers must supply them.
 
 The schema includes checks for positive dimensions/size/frame count and valid
-nullable timing values, plus uniqueness and referential constraints. The later
-catalog service will enforce one to five normalized distinct tags, the presence
-of an original file, format validation, safe storage keys, immutable technical
-fields, and transactional lifecycle operations. Those cross-row and input rules
-are not claimed to be enforced by stage 1's tables. Tag normalization will use
-Unicode normalization, trimming, and case folding in that service.
+nullable timing values, plus uniqueness and referential constraints. Ingestion
+requires one original and one to five distinct tags. It normalizes tags with
+Unicode NFKC, trimming, and case folding.
 
 ## Logging
 
@@ -95,6 +127,8 @@ uv run alembic check
 The tests apply real Alembic migrations to temporary SQLite files, verify schema
 drift, constraints/cascades, original filename search, UTC conversion, connection
 PRAGMAs, downgrade/re-upgrade on empty test data, and application health/lifespan.
+Media tests generate their own GIF and WebP samples so they can run without the
+local example files under `tests/fixtures`.
 
 For a deliberate schema change:
 
