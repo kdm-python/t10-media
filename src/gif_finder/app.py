@@ -53,7 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-ID"] = request_id
         return response
 
-    @app.get("/healthz")
+    @app.get("/health")
     def health(request: Request) -> dict[str, str]:
         with request.app.state.engine.connect() as connection:
             connection.execute(text("SELECT 1"))

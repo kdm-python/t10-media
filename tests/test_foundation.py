@@ -146,7 +146,7 @@ def test_health_and_shutdown(settings, migration_config):
     command.upgrade(migration_config, "head")
     app = create_app(settings)
     with TestClient(app) as client:
-        response = client.get("/healthz")
+        response = client.get("/health")
         assert response.json() == {"status": "ok"}
         assert len(response.headers["X-Request-ID"]) == 32
         assert client.get("/openapi.json").status_code == 200
