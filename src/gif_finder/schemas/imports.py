@@ -4,36 +4,48 @@ from typing import Annotated
 from unicodedata import normalize
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
-
-TagName = Annotated[str, Field(min_length=1, max_length=64)]
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl
 
 
 def normalize_tag(value: str) -> str:
     return normalize("NFKC", value).strip().casefold()
 
 
-class ImportMetadata(BaseModel):
+def _clean_tag(value):
+    if not isinstance(value, str):
+        return value
+    label = normalize("NFKC", value).strip()
+    if not 1 <= len(normalize_tag(label)) <= 64 or not label.isprintable():
+        raise ValueError("Tags must be printable and contain 1–64 characters")
+    return label
+
+
+TagName = Annotated[str, Field(min_length=1, max_length=64), BeforeValidator(_clean_tag)]
+
+
+def _distinct_tags(values):
+    if not isinstance(values, (tuple, list)) or not all(isinstance(v, str) for v in values):
+        return values
+    labels: dict[str, str] = {}
+    for value in values:
+        label = _clean_tag(value)
+        labels.setdefault(normalize_tag(label), label)
+    return tuple(labels.values())
+
+
+TagSet = Annotated[
+    tuple[TagName, ...], Field(min_length=1, max_length=5), BeforeValidator(_distinct_tags)
+]
+
+
+class EditableMetadata(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    tags: tuple[TagName, ...]
     author_id: UUID | None = None
     title: str | None = Field(default=None, max_length=255)
     description: str | None = Field(default=None, max_length=10_000)
     source_url: HttpUrl | None = None
 
-    @field_validator("tags", mode="before")
-    @classmethod
-    def clean_tags(cls, values):
-        if not isinstance(values, (tuple, list)) or not all(isinstance(v, str) for v in values):
-            return values
-        labels: dict[str, str] = {}
-        for value in values:
-            label = normalize("NFKC", value).strip()
-            key = normalize_tag(label)
-            if not key or len(key) > 64 or any(not c.isprintable() for c in label):
-                raise ValueError("Tags must be printable and contain 1–64 characters")
-            labels.setdefault(key, label)
-        if not 1 <= len(labels) <= 5:
-            raise ValueError("Supply one to five distinct tags")
-        return tuple(labels.values())
+
+class ImportMetadata(EditableMetadata):
+    tags: TagSet

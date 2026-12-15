@@ -6,12 +6,16 @@ from uuid import uuid4
 
 import anyio
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from gif_finder.api.catalog import router as catalog_router
+from gif_finder.api.catalog_lookups import authors, tags
 from gif_finder.api.imports import create_import_router
 from gif_finder.config import Settings, get_settings
 from gif_finder.db import create_db_engine
 from gif_finder.logging import configure_logging, get_logger
+from gif_finder.services.catalog import MediaNotFound, UnknownAuthor
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -33,6 +37,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="GIF Finder", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.include_router(create_import_router(settings))
+    app.include_router(catalog_router)
+    app.include_router(tags)
+    app.include_router(authors)
+
+    @app.exception_handler(MediaNotFound)
+    async def media_not_found(_request: Request, exc: MediaNotFound) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=404)
+
+    @app.exception_handler(UnknownAuthor)
+    async def author_not_found(_request: Request, exc: UnknownAuthor) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=422)
 
     @app.middleware("http")
     async def request_logging(request: Request, call_next):

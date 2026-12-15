@@ -1,7 +1,7 @@
 # GIF Finder
 
 Local catalog for GIF and WebP media. The backend has a SQLite catalog, a
-standalone inspection CLI, and an API for importing validated originals.
+CLI, and an API for importing, searching, and managing media.
 
 ## Local setup
 
@@ -50,7 +50,7 @@ explicit transaction control for Python's sqlite3 driver.
 Run this from the repository root:
 
 ```sh
-uv run inspect_media.py "/path/to/a-file.webp"
+uv run inspect_media.py --inspect "/path/to/a-file.webp"
 ```
 
 The CLI prints JSON to stdout, including the original filename, SHA-256, byte
@@ -76,11 +76,11 @@ curl --fail-with-body -sS http://localhost:8050/api/v1/media \
 The CLI can upload the same file.
 
 ```sh
-uv run inspect_media.py --upload tests/fixtures/webp/jason_get_in.webp --tag dance
+uv run inspect_media.py --upload tests/fixtures/webp/jason_get_in.webp --upload-tag dance
 ```
 
-Repeat `--tag` to supply multiple tags. The CLI uses `cli-upload` when you omit
-tags and accepts `--api-url` to target a different server. It prints successful
+Repeat `--upload-tag` to supply multiple tags. The CLI uses `cli-upload` when
+you omit tags and accepts `--api-url` to target a different server. It prints successful
 imports as JSON and reports failures to stderr with a nonzero exit code.
 
 For a direct file URL, send JSON to `POST /api/v1/media/import-url`.
@@ -101,6 +101,53 @@ An exact duplicate returns HTTP 409 with the existing `media_id`. A request or
 original over the size limit returns 413, unsupported media returns 415, and
 invalid metadata or malformed GIF/WebP returns 422. Download failures return
 502 or 504, and a busy server returns 503 with a retry hint.
+
+## Browse and manage the catalog
+
+```sh
+uv run inspect_media.py --tag dance
+uv run inspect_media.py --tag dance --limit 25 --offset 25
+uv run inspect_media.py --media-id MEDIA_UUID
+```
+
+Use the UUID returned from an import in place of `MEDIA_UUID`. Catalog lookup
+commands use the API at `http://localhost:8050` by default and accept `--api-url`.
+
+| Endpoint | Use |
+| --- | --- |
+| `GET /api/v1/media` | Search and paginate the catalog |
+| `GET /api/v1/media/{media_id}` | Read a record, including author, tags, and technical metadata |
+| `PATCH /api/v1/media/{media_id}` | Edit title, description, source URL, author ID, or tags |
+| `GET /api/v1/media/{media_id}/content` | View the original or download it with `download=true` |
+| `DELETE /api/v1/media/{media_id}` | Move an item to trash |
+| `POST /api/v1/media/{media_id}/restore` | Restore an item from trash |
+| `GET, POST /api/v1/tags` and `GET, PATCH, DELETE /api/v1/tags/{tag_id}` | List, create, read, rename, or delete an unused tag |
+| `GET, POST /api/v1/authors` and `GET, PATCH, DELETE /api/v1/authors/{author_id}` | List, create, read, edit, or delete an unused author |
+
+Lists return `items`, `total`, `limit`, and `offset`. The default page size is 50
+and the maximum is 100. Media sorts by newest first by default. Use `sort` and
+`direction` to change the order. For example:
+
+```sh
+curl -sS 'http://localhost:8050/api/v1/media?tag=dance&tag=laugh&tag_mode=all&sort=duration_ms&direction=asc'
+```
+
+Use `q` to search filenames, titles, descriptions, tags, and author usernames.
+Repeat `tag` for exact tag filters and choose `tag_mode=all` or `any`. Other
+filters include `author_id`, `format`, `is_animated`, `has_transparency`, and
+minimum/maximum width, height, duration, average FPS, and byte size. Use
+`created_from` and `created_to` with timestamps that include a timezone.
+All parameter names and sorting options are listed in `/docs`.
+
+Editing `tags` replaces the complete tag set in one transaction. Send one to
+five distinct labels. Other editable fields can be cleared with JSON `null`.
+Deleting a tag or author still assigned to an item returns 409. Tag and author
+renames appear on every record that uses them.
+
+Content supports `HEAD` and byte ranges. Use `download=true&filename=custom.webp`
+to suggest a different download filename. Trashed records keep their original
+files and tags. Use `state=trashed` (or `state=all`) on the list endpoint, or
+`include_trashed=true` on a record lookup.
 
 ## Ingestion and storage
 

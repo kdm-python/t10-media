@@ -1,7 +1,6 @@
 """HTTP entry points for uploading or downloading GIF and WebP originals."""
 
 from collections.abc import Awaitable, Callable
-from datetime import datetime
 from tempfile import TemporaryFile
 from typing import Annotated, BinaryIO
 from uuid import UUID
@@ -11,10 +10,11 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import Field, ValidationError
 
 from gif_finder.config import Settings
 from gif_finder.media.inspection import MediaInputError, MediaTooLargeError, UnsupportedMediaError
+from gif_finder.schemas.catalog import ImportResult
 from gif_finder.schemas.imports import ImportMetadata
 from gif_finder.services.download import DownloadError, DownloadTimeoutError, download_original
 from gif_finder.services.ingestion import DuplicateMediaError, MediaIngestor
@@ -22,33 +22,6 @@ from gif_finder.services.ingestion import DuplicateMediaError, MediaIngestor
 
 class URLImport(ImportMetadata):
     url: str = Field(min_length=1, max_length=8192, description="Direct HTTPS download URL")
-
-
-class ImportResult(BaseModel):
-    media_id: UUID
-    original_filename: str | None
-    tags: tuple[str, ...]
-    author_id: UUID | None
-    title: str | None
-    description: str | None
-    source_url: str | None
-    sha256: str
-    file_size_bytes: int
-    format: str
-    mime_type: str
-    width: int
-    height: int
-    is_animated: bool
-    frame_count: int
-    duration_ms: int | None
-    average_fps: float | None
-    has_variable_frame_timing: bool | None
-    min_frame_duration_ms: int | None
-    max_frame_duration_ms: int | None
-    loop_mode: str
-    loop_count_raw: int | None
-    has_transparency: bool | None
-    created_at: datetime
 
 
 class ImportRoute(APIRoute):

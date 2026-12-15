@@ -11,8 +11,9 @@ from sqlmodel import Session, select
 from gif_finder.config import Settings
 from gif_finder.logging import get_logger
 from gif_finder.media.inspection import InspectionLimits, MediaInputError, inspect_media
-from gif_finder.models import Author, Media, MediaFile, MediaTag, Tag
-from gif_finder.schemas.imports import ImportMetadata, normalize_tag
+from gif_finder.models import Author, Media, MediaFile, MediaTag
+from gif_finder.schemas.imports import ImportMetadata
+from gif_finder.services.tags import resolve_tags
 from gif_finder.storage.local import LocalStorage
 
 log = get_logger(__name__)
@@ -88,21 +89,9 @@ class MediaIngestor:
                     # Start with a write so SQLite serializes writers before tag lookup.
                     session.flush()
                     media_id = media.id
-                    labels = {normalize_tag(label): label for label in metadata.tags}
-                    tags = {
-                        tag.normalized_name: tag
-                        for tag in session.exec(select(Tag).where(Tag.normalized_name.in_(labels)))
-                    }
-                    for normalized, label in labels.items():
-                        tag = tags.get(normalized)
-                        if tag is None:
-                            tag = Tag(name=label, normalized_name=normalized)
-                            tags[normalized] = tag
-                            session.add(tag)
-                    session.flush()
-                    session.add_all(
-                        MediaTag(media_id=media_id, tag_id=tag.id) for tag in tags.values()
-                    )
+                    tags = resolve_tags(session, metadata.tags)
+                    session.add_all(MediaTag(media_id=media_id, tag_id=tag.id) for tag in tags)
+                    tag_names = tuple(tag.name for tag in tags)
                     session.add(
                         MediaFile(
                             media_id=media_id, storage_key=key, storage_backend=self.storage.backend
@@ -121,4 +110,4 @@ class MediaIngestor:
         )
         for warning in result.warnings:
             log.warning("Inspection warning | id={} | {}", media_id, warning)
-        return ImportedMedia(media_id, key, media, tuple(tags[name].name for name in labels))
+        return ImportedMedia(media_id, key, media, tag_names)

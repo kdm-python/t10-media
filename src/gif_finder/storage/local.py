@@ -88,7 +88,10 @@ class LocalStorage:
         return path / filename
 
     def open_original(self, key: str) -> BinaryIO:
-        path = self._original_path(key)
+        return self._open_private_file(self._original_path(key))
+
+    @staticmethod
+    def _open_private_file(path: Path) -> BinaryIO:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             info = os.fstat(descriptor)
@@ -98,6 +101,12 @@ class LocalStorage:
         except BaseException:
             os.close(descriptor)
             raise
+
+    def describe_original(self, key: str) -> tuple[Path, os.stat_result]:
+        """Validate the original before giving FileResponse access to private storage."""
+        path = self._original_path(key)
+        with self._open_private_file(path) as file:
+            return path, os.fstat(file.fileno())
 
     def original_exists(self, key: str) -> bool:
         try:
