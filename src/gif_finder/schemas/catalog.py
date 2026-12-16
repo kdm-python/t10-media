@@ -14,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from gif_finder.schemas.imports import EditableMetadata, TagName, TagSet
+from gif_finder.schemas.imports import EditableMetadata, Filename, TagName, TagSet
 
 Search = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 Username = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -42,6 +42,7 @@ class LookupQuery(Pagination):
 
 
 class MediaQuery(LookupQuery):
+    filename: Search | None = None
     tag: list[TagName] = Field(default_factory=list, max_length=20)
     tag_mode: Literal["all", "any"] = "all"
     state: Literal["active", "trashed", "all"] = "active"
@@ -65,6 +66,7 @@ class MediaQuery(LookupQuery):
         "created_at",
         "updated_at",
         "original_filename",
+        "filename",
         "title",
         "format",
         "width",
@@ -95,6 +97,7 @@ class MediaQuery(LookupQuery):
 
 class MediaUpdate(EditableMetadata):
     tags: TagSet | None = None
+    filename: Filename | None = None
 
     @field_validator("tags")
     @classmethod
@@ -143,6 +146,7 @@ class AuthorRecord(BaseModel):
 class ImportResult(BaseModel):
     media_id: UUID
     original_filename: str | None
+    filename: str | None
     tags: tuple[str, ...]
     author_id: UUID | None
     title: str | None

@@ -99,6 +99,15 @@ def create_import_router(settings: Settings) -> APIRouter:
         status_code=201,
         max_body_size=settings.media_max_bytes + 64 * 1024,
         form_limits={"max_files": 1, "max_fields": 24, "max_part_size": 48 * 1024},
+        openapi_extra={
+            "requestBody": {
+                "content": {
+                    "multipart/form-data": {
+                        "encoding": {"tags": {"style": "form", "explode": True}}
+                    }
+                }
+            }
+        },
         responses={
             408: {"description": "Upload timed out"},
             409: {"description": "Exact duplicate; includes the existing media ID"},

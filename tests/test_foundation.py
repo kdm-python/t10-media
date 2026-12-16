@@ -60,6 +60,30 @@ def test_migration_schema_and_pragmas(engine, migration_config):
     command.upgrade(migration_config, "head")
 
 
+def test_catalog_filename_migration_backfills_without_losing_references(engine, migration_config):
+    with Session(engine) as session:
+        media = make_media()
+        tag = Tag(name="Dance", normalized_name="dance")
+        media_id, tag_id = media.id, tag.id
+        session.add_all([media, tag])
+        session.flush()
+        session.add_all(
+            [
+                MediaTag(media_id=media_id, tag_id=tag_id),
+                MediaFile(media_id=media_id, storage_key="originals/aa/file.webp"),
+            ]
+        )
+        session.commit()
+
+    command.downgrade(migration_config, "b20678293f4d")
+    command.upgrade(migration_config, "head")
+    with Session(engine) as session:
+        result = session.get(Media, media_id)
+        assert result.filename == result.original_filename == "happy_dance_1.webp"
+        assert session.get(MediaTag, (media_id, tag_id)) is not None
+        assert session.exec(select(MediaFile)).one().storage_key == "originals/aa/file.webp"
+
+
 def test_catalog_roundtrip_and_cascades(engine):
     instant = datetime(2026, 1, 2, 12, tzinfo=timezone(timedelta(hours=2)))
     with Session(engine) as session:

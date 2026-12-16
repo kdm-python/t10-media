@@ -4,7 +4,26 @@ from typing import Annotated
 from unicodedata import normalize
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl
+
+
+def is_safe_filename(name: str) -> bool:
+    return bool(
+        name.strip()
+        and name.strip() not in {".", ".."}
+        and "/" not in name
+        and "\\" not in name
+        and name.isprintable()
+    )
+
+
+def _validate_filename(name: str) -> str:
+    if not is_safe_filename(name):
+        raise ValueError("Provide a valid filename without directory separators")
+    return name
+
+
+Filename = Annotated[str, Field(min_length=1, max_length=255), AfterValidator(_validate_filename)]
 
 
 def normalize_tag(value: str) -> str:

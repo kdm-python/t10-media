@@ -11,6 +11,7 @@ from gif_finder.db import get_session
 from gif_finder.logging import get_logger
 from gif_finder.models import MediaFile
 from gif_finder.schemas.catalog import MediaQuery, MediaRecord, MediaUpdate, Page
+from gif_finder.schemas.imports import Filename, is_safe_filename
 from gif_finder.services.catalog import (
     change_trash_state,
     edit_media,
@@ -58,17 +59,6 @@ def restore_media(media_id: UUID, session: CatalogSession) -> MediaRecord:
     return change_trash_state(session, media_id, trashed=False)
 
 
-def _safe_filename(name: str) -> bool:
-    return bool(
-        name
-        and name not in {".", ".."}
-        and "/" not in name
-        and "\\" not in name
-        and name.isprintable()
-        and name.strip()
-    )
-
-
 @router.head("/{media_id}/content", include_in_schema=False)
 @router.get(
     "/{media_id}/content",
@@ -89,15 +79,15 @@ def original_content(
     request: Request,
     session: CatalogSession,
     download: bool = False,
-    filename: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
+    filename: Annotated[Filename | None, Query()] = None,
 ) -> FileResponse:
     media = get_media(session, media_id)
     if filename is not None:
-        if not download or not _safe_filename(filename):
-            raise HTTPException(422, "Set download=true and provide a valid filename")
+        if not download:
+            raise HTTPException(422, "Set download=true to choose a download filename")
     else:
-        filename = media.original_filename
-        if not filename or not _safe_filename(filename):
+        filename = media.filename or media.original_filename
+        if not filename or not is_safe_filename(filename):
             filename = f"{media_id}.{media.format}"
 
     original = session.exec(

@@ -35,6 +35,7 @@ class Media(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     sha256: str = Field(max_length=64, unique=True)
     original_filename: str | None = Field(default=None, max_length=255)
+    filename: str | None = Field(default=None, max_length=255)
     format: str = Field(max_length=32)
     mime_type: str = Field(max_length=100)
     file_size_bytes: int = Field(sa_column=Column(BigInteger(), nullable=False))

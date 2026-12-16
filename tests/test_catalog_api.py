@@ -251,3 +251,33 @@ def test_content_with_missing_original_returns_404(client, settings, tmp_path):
     path.symlink_to(outside)
     assert client.get(url + "/content").status_code == 404
     assert client.get(url).status_code == 200
+
+
+def test_editable_filename_search_and_download(client, settings):
+    first, original = upload(client, "same.webp", tags=["dance"])
+    second, _ = upload(client, "same.webp", tags=["dance"], color="green")
+    assert first["media_id"] != second["media_id"]
+    assert first["author_id"] is None and second["author_id"] is None
+    assert first["filename"] == first["original_filename"] == "same.webp"
+    stored = sorted(settings.media_root.glob("originals/*/*/*"))
+
+    url = f"{MEDIA}/{first['media_id']}"
+    renamed = client.patch(url, json={"filename": "Renamed.webp"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["original_filename"] == "same.webp"
+    assert renamed.json()["filename"] == "Renamed.webp"
+    assert sorted(settings.media_root.glob("originals/*/*/*")) == stored
+    assert client.get(MEDIA, params={"filename": "same", "tag": "dance"}).json()["total"] == 2
+    assert client.get(MEDIA, params={"filename": "RENAMED"}).json()["items"] == [renamed.json()]
+    assert client.get(MEDIA, params={"q": "renamed"}).json()["total"] == 1
+    assert client.get(MEDIA, params={"filename": "dance"}).json()["total"] == 0
+
+    content = url + "/content"
+    default = client.get(content, params={"download": True})
+    assert default.headers["Content-Disposition"] == 'attachment; filename="Renamed.webp"'
+    one_off = client.get(content, params={"download": True, "filename": "copy.webp"})
+    assert one_off.headers["Content-Disposition"] == 'attachment; filename="copy.webp"'
+    assert default.content == one_off.content == original
+    assert client.get(url).json() == renamed.json()
+    assert client.patch(url, json={"filename": "../bad.webp"}).status_code == 422
+    assert client.patch(url, json={"filename": None}).json()["filename"] == "same.webp"

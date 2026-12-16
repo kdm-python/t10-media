@@ -70,6 +70,13 @@ def get_media(session: Session, media_id: UUID, *, include_trashed: bool = False
     return media
 
 
+def filename_matches(term: str):
+    return or_(
+        Media.filename.icontains(term, autoescape=True),
+        Media.original_filename.icontains(term, autoescape=True),
+    )
+
+
 def list_media(session: Session, filters: MediaQuery) -> Page[MediaRecord]:
     query = select(Media)
     if filters.state == "active":
@@ -90,11 +97,14 @@ def list_media(session: Session, filters: MediaQuery) -> Page[MediaRecord]:
             or_(
                 Media.title.icontains(filters.q, autoescape=True),
                 Media.description.icontains(filters.q, autoescape=True),
-                Media.original_filename.icontains(filters.q, autoescape=True),
+                filename_matches(filters.q),
                 Media.id.in_(tagged),
                 Media.author_id.in_(matching_authors),
             )
         )
+
+    if filters.filename:
+        query = query.where(filename_matches(filters.filename))
 
     if filters.tag:
         names = {normalize_tag(name) for name in filters.tag}
@@ -156,6 +166,8 @@ def edit_media(session: Session, media_id: UUID, changes: MediaUpdate) -> MediaR
             raise UnknownAuthor("Author does not exist")
 
         media = get_media(session, media_id)
+        if "filename" in values and values["filename"] is None:
+            values["filename"] = media.original_filename
         media.sqlmodel_update(values)
         if changes.tags is not None:
             tags = resolve_tags(session, changes.tags)

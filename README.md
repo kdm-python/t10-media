@@ -117,7 +117,7 @@ commands use the API at `http://localhost:8050` by default and accept `--api-url
 | --- | --- |
 | `GET /api/v1/media` | Search and paginate the catalog |
 | `GET /api/v1/media/{media_id}` | Read a record, including author, tags, and technical metadata |
-| `PATCH /api/v1/media/{media_id}` | Edit title, description, source URL, author ID, or tags |
+| `PATCH /api/v1/media/{media_id}` | Edit catalog filename, title, description, source URL, author ID, or tags |
 | `GET /api/v1/media/{media_id}/content` | View the original or download it with `download=true` |
 | `DELETE /api/v1/media/{media_id}` | Move an item to trash |
 | `POST /api/v1/media/{media_id}/restore` | Restore an item from trash |
@@ -133,6 +133,7 @@ curl -sS 'http://localhost:8050/api/v1/media?tag=dance&tag=laugh&tag_mode=all&so
 ```
 
 Use `q` to search filenames, titles, descriptions, tags, and author usernames.
+Use `filename` for a search limited to the uploaded and editable filenames.
 Repeat `tag` for exact tag filters and choose `tag_mode=all` or `any`. Other
 filters include `author_id`, `format`, `is_animated`, `has_transparency`, and
 minimum/maximum width, height, duration, average FPS, and byte size. Use
@@ -144,8 +145,14 @@ five distinct labels. Other editable fields can be cleared with JSON `null`.
 Deleting a tag or author still assigned to an item returns 409. Tag and author
 renames appear on every record that uses them.
 
-Content supports `HEAD` and byte ranges. Use `download=true&filename=custom.webp`
-to suggest a different download filename. Trashed records keep their original
+The editable `filename` starts with the uploaded `original_filename`. Set
+`filename` in a PATCH to rename the record or set it to `null` to reset it to the
+uploaded name. Filenames can repeat across distinct records. Exact duplicate file
+bytes are still detected by their SHA-256.
+
+Content supports `HEAD` and byte ranges. Use `download=true` to download a copy
+with the editable filename, or `download=true&filename=custom.webp` to pick a
+name for that download. Trashed records keep their original
 files and tags. Use `state=trashed` (or `state=all`) on the list endpoint, or
 `include_trashed=true` on a record lookup.
 
@@ -166,7 +173,7 @@ deleting a file that a concurrent import may have registered.
 
 ## Schema
 
-- `media`: UUID identity, unique original SHA-256, original filename, technical
+- `media`: UUID identity, unique original SHA-256, original and editable filenames, technical
   inspection snapshot, optional title/description/source/author, and lifecycle
   timestamps. `original_filename` preserves the supplied name independently of
   any eventual download name or storage key.
@@ -206,6 +213,57 @@ when deployment is decided; this stage does not create persistent log files.
 
 ## Development
 
+### Backend acceptance in Swagger UI
+
+From the repository root, start a separate server with a new database and media
+directory. Port 18050 lets you keep your regular catalog server running.
+
+```sh
+(
+  acceptance_root="$(mktemp -d)"
+  export MODE=test
+  export SQLITE_DB_PATH="$acceptance_root/catalog.db"
+  export DATA_PATH="$acceptance_root/media"
+  uv run alembic upgrade head &&
+  uv run alembic check &&
+  uv run uvicorn gif_finder.app:create_app --factory --host 127.0.0.1 --port 18050 --no-access-log
+)
+```
+
+Open [Swagger UI](http://127.0.0.1:18050/docs). For each operation, expand the row,
+choose **Try it out**, fill in the inputs, and choose **Execute**.
+
+1. **Catalog → Search Media.** Run it with the defaults and confirm `total` is 0.
+2. **Import → Upload.** Choose a GIF or WebP, such as
+   `tests/fixtures/webp/jason_get_in.webp` if you have the local fixtures. Add
+   `dance` and `reaction` as separate entries in `tags`. Leave the optional
+   fields blank. Expect 201 with both tags, technical metadata, and a
+   `media_id`. Copy that ID for the remaining steps.
+3. **Authors → Create Author.** Submit `{"discord_username":"clipmaker"}`.
+   Copy the author's `id` from the 201 response.
+4. **Catalog → Update Media.** Enter the media ID and submit
+   `{"filename":"acceptance-renamed.webp","author_id":"AUTHOR_UUID","tags":["dance","reaction"]}`.
+   Substitute the author ID and use the file's format for the extension.
+   Expect 200. The response shows both the edited filename and the uploaded one.
+5. **Catalog → Search Media.** Set `filename` to `acceptance-renamed`, enter the
+   author ID, and add both tags with `tag_mode=all`. Expect one matching item.
+6. **Catalog → Original Content.** Enter the media ID, set `download=true`,
+   and leave `filename` blank. Check the response's `content-disposition` header
+   and use **Download file**. Repeat with `filename=acceptance-copy.webp` to
+   verify the one-off download name.
+7. **Catalog → Trash Media.** Enter the media ID and expect 204. **Media Detail**
+   now returns 404 with its default settings. Search with `state=trashed` to
+   find the record.
+8. **Catalog → Restore Media.** Enter the same media ID and expect 200 with
+   `deleted_at: null`. Check **Media Detail** and **Original Content** again.
+
+To exercise URL import, repeat the workflow starting with **Import → Import Url**
+and a direct public HTTPS URL to a different GIF or WebP. The automated URL
+tests use a controlled HTTP response so they can run without internet access.
+Press Ctrl+C to stop the acceptance server when finished.
+
+### Automated checks
+
 ```sh
 uv run pytest -q
 uv run ruff check .
@@ -216,6 +274,8 @@ uv run alembic check
 The tests apply real Alembic migrations to temporary SQLite files, verify schema
 drift, constraints/cascades, original filename search, UTC conversion, connection
 PRAGMAs, downgrade/re-upgrade on empty test data, and application health/lifespan.
+The backend acceptance test starts with an absent database and verifies that
+the documented lifecycle persists across an application restart.
 Media tests generate their own GIF and WebP samples so they can run without the
 local example files under `tests/fixtures`.
 

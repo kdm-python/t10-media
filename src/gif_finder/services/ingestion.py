@@ -12,7 +12,7 @@ from gif_finder.config import Settings
 from gif_finder.logging import get_logger
 from gif_finder.media.inspection import InspectionLimits, MediaInputError, inspect_media
 from gif_finder.models import Author, Media, MediaFile, MediaTag
-from gif_finder.schemas.imports import ImportMetadata
+from gif_finder.schemas.imports import ImportMetadata, is_safe_filename
 from gif_finder.services.tags import resolve_tags
 from gif_finder.storage.local import LocalStorage
 
@@ -37,11 +37,7 @@ def _original_filename(value: str | None) -> str | None:
     if value is None:
         return None
     basename = value.replace("\\", "/").rsplit("/", 1)[-1]
-    if (
-        basename in {"", ".", ".."}
-        or len(basename) > 255
-        or any(not character.isprintable() for character in basename)
-    ):
+    if len(basename) > 255 or not is_safe_filename(basename):
         raise MediaInputError("Invalid original filename")
     return basename
 
@@ -77,6 +73,7 @@ class MediaIngestor:
                 ),
                 **asdict(staged.fingerprint),
                 original_filename=filename,
+                filename=filename,
                 author_id=metadata.author_id,
                 title=metadata.title,
                 description=metadata.description,
