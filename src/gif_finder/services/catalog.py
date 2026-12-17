@@ -6,11 +6,12 @@ from uuid import UUID
 from sqlalchemy import BigInteger, cast, delete, func, or_, update
 from sqlmodel import Session, select
 
-from gif_finder.models import Author, Media, MediaTag, Tag
+from gif_finder.models import Author, Media, MediaFile, MediaTag, Tag
 from gif_finder.models.types import now_utc
 from gif_finder.schemas.catalog import MediaQuery, MediaRecord, MediaUpdate, Page, Pagination
 from gif_finder.schemas.imports import normalize_tag
 from gif_finder.services.tags import resolve_tags
+from gif_finder.storage.local import LocalStorage, StorageError
 
 
 class MediaNotFound(LookupError):
@@ -68,6 +69,18 @@ def get_media(session: Session, media_id: UUID, *, include_trashed: bool = False
     if media is None or (media.deleted_at is not None and not include_trashed):
         raise MediaNotFound("Media not found")
     return media
+
+
+def original_key(session: Session, media: Media, storage: LocalStorage) -> str:
+    original = session.exec(
+        select(MediaFile).where(MediaFile.media_id == media.id, MediaFile.role == "original")
+    ).one_or_none()
+    key = storage.original_key(media.sha256, media.format)
+    if original is None or original.storage_backend != storage.backend:
+        raise StorageError("Original file not available")
+    if original.storage_key != key:
+        raise StorageError("Storage key does not match the original")
+    return key
 
 
 def filename_matches(term: str):

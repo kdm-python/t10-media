@@ -5,11 +5,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from gif_finder.db import get_session
 from gif_finder.logging import get_logger
-from gif_finder.models import MediaFile
 from gif_finder.schemas.catalog import MediaQuery, MediaRecord, MediaUpdate, Page
 from gif_finder.schemas.imports import Filename, is_safe_filename
 from gif_finder.services.catalog import (
@@ -18,6 +17,7 @@ from gif_finder.services.catalog import (
     get_media,
     list_media,
     media_records,
+    original_key,
 )
 from gif_finder.storage.local import LocalStorage, StorageError
 
@@ -90,17 +90,12 @@ def original_content(
         if not filename or not is_safe_filename(filename):
             filename = f"{media_id}.{media.format}"
 
-    original = session.exec(
-        select(MediaFile).where(MediaFile.media_id == media_id, MediaFile.role == "original")
-    ).one_or_none()
     storage = LocalStorage(request.app.state.settings.media_root)
     mime_type = SUPPORTED_TYPES.get(media.format)
-    if original is None or original.storage_backend != storage.backend or mime_type is None:
+    if mime_type is None:
         raise HTTPException(404, "Original file not available")
     try:
-        if original.storage_key != storage.original_key(media.sha256, media.format):
-            raise StorageError("Storage key does not match the original")
-        path, stat_result = storage.describe_original(original.storage_key)
+        path, stat_result = storage.describe_original(original_key(session, media, storage))
         if stat_result.st_size != media.file_size_bytes:
             raise StorageError("Stored original size does not match the catalog")
     except (OSError, StorageError):

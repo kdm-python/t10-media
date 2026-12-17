@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121219">
+  <title>{% block page_title %}{{ app_title }}{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('site_asset', asset_path='images/grey_rat.avif') }}">
+  <link rel="stylesheet" href="{{ url_for('site_asset', asset_path='css/site.css') }}">
+  <script src="{{ url_for('site_asset', asset_path='js/site.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="{{ url_for('home') }}">
+        <img src="{{ url_for('site_asset', asset_path='images/grey_rat.avif') }}" width="40" height="40" alt="">
+        <span>{{ app_title }}</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="{{ url_for('home') }}"{% if active == 'home' %} aria-current="page"{% endif %}>Home</a>
+        <a href="{{ url_for('browse') }}"{% if active == 'browse' %} aria-current="page"{% endif %}>Browse</a>
+        <a href="{{ url_for('trash') }}"{% if active == 'trash' %} aria-current="page"{% endif %}>Trash</a>
+      </nav>
+      <div class="header-actions">
+        <a class="button primary" href="{{ url_for('add_media') }}"><span aria-hidden="true">+</span> Add media</a>
+        <img class="header-portrait" src="{{ url_for('site_asset', asset_path='images/yt_smile.jpg') }}" width="40" height="40" alt="">
+      </div>
+    </div>
+  </header>
+  <main id="main" class="{% block main_class %}shell page{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>{{ app_title }}</span>
+      <a href="/docs">API docs <span aria-hidden="true">↗</span></a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% set is_trash = active == 'trash' %}
+{% set heading = 'Trash' if is_trash else 'Browse media' %}
+{% block page_title %}{{ heading }} · {{ app_title }}{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <h1>{{ heading }}</h1>
+    {% if is_trash %}<p>Open a trashed item to restore it to the library.</p>{% endif %}
+  </div>
+
+  <form class="filter-panel panel" action="{{ url_for(active) }}" method="get">
+    <div class="search-row">
+      <div class="field">
+        <label for="q">Search the library</label>
+        <input type="search" id="q" name="q" placeholder="Filename, tag, author…" value="{{ values.get('q', '') }}" maxlength="255">
+      </div>
+      <button class="button primary" type="submit">Search</button>
+      <a class="button quiet" href="{{ url_for(active) }}">Reset</a>
+    </div>
+    <div class="filter-row">
+      <div class="field"><label for="sort">Sort by</label>
+        <select id="sort" name="sort">
+          {% for key, label in sort_options.items() %}
+            <option value="{{ key }}"{% if values.get('sort', 'created_at') == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field"><label for="direction">Order</label>
+        <select id="direction" name="direction">
+          <option value="desc">Descending</option>
+          <option value="asc"{% if values.get('direction') == 'asc' %} selected{% endif %}>Ascending</option>
+        </select>
+      </div>
+      <div class="field"><label for="format">Format</label>
+        <select id="format" name="format">
+          <option value="">Any format</option>
+          <option value="webp"{% if values.get('format') == 'webp' %} selected{% endif %}>WebP</option>
+          <option value="gif"{% if values.get('format') == 'gif' %} selected{% endif %}>GIF</option>
+        </select>
+      </div>
+      <div class="field"><label for="author_id">Author</label>
+        <select id="author_id" name="author_id">
+          <option value="">Any author</option>
+          {% for author in authors %}
+            <option value="{{ author.id }}"{% if author.id|string == values.get('author_id') %} selected{% endif %}>{{ author.discord_username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <details class="filter-details"{% if values.get('tag') or values.get('filename') or values.get('is_animated') or values.get('has_transparency') or values.get('min_width') or values.get('min_height') or values.get('min_duration_ms') or values.get('min_average_fps') %} open{% endif %}>
+      <summary>More filters</summary>
+      <div class="advanced-grid">
+        <fieldset class="field tag-filter" data-tag-filter>
+          <legend>Tags</legend>
+          <div class="tag-inputs" data-tag-inputs>
+            {% for label in values['tag'] or ['', ''] %}
+              <input name="tag" value="{{ label }}" maxlength="64" list="known-tags" aria-label="Tag filter {{ loop.index }}" placeholder="Choose or type a tag">
+            {% endfor %}
+          </div>
+          <button class="button quiet small" type="button" data-add-tag hidden>+ Add tag filter</button>
+        </fieldset>
+        <div class="field"><label for="tag_mode">Match tags</label>
+          <select id="tag_mode" name="tag_mode">
+            <option value="all">All selected tags</option>
+            <option value="any"{% if values.get('tag_mode') == 'any' %} selected{% endif %}>Any selected tag</option>
+          </select>
+        </div>
+        <div class="field"><label for="filename">Filename only</label>
+          <input id="filename" name="filename" maxlength="255" value="{{ values.get('filename', '') }}">
+        </div>
+        <div class="field"><label for="motion">Motion</label>
+          <select id="motion" name="is_animated">
+            <option value="">Still or animated</option>
+            <option value="true"{% if values.get('is_animated') == 'true' %} selected{% endif %}>Animated</option>
+            <option value="false"{% if values.get('is_animated') == 'false' %} selected{% endif %}>Still</option>
+          </select>
+        </div>
+        <div class="field"><label for="alpha">Transparency</label>
+          <select id="alpha" name="has_transparency">
+            <option value="">Any</option>
+            <option value="true"{% if values.get('has_transparency') == 'true' %} selected{% endif %}>Has transparency</option>
+            <option value="false"{% if values.get('has_transparency') == 'false' %} selected{% endif %}>Opaque</option>
+          </select>
+        </div>
+        {% for key, label, step in [('min_width', 'Min. width (px)', '1'), ('min_height', 'Min. height (px)', '1'), ('min_duration_ms', 'Min. duration (ms)', '1'), ('min_average_fps', 'Min. frame rate (FPS)', 'any')] %}
+          <div class="field"><label for="{{ key }}">{{ label }}</label>
+            <input type="number" id="{{ key }}" name="{{ key }}" min="{{ '0.001' if step == 'any' else '1' }}" step="{{ step }}" value="{{ values.get(key, '') }}">
+          </div>
+        {% endfor %}
+      </div>
+      <button class="button secondary small" type="submit">Apply filters</button>
+    </details>
+    <datalist id="known-tags">{% for tag in tags %}<option value="{{ tag }}"></option>{% endfor %}</datalist>
+  </form>
+
+  {% if error %}
+    <p class="notice error" role="alert">{{ error }}</p>
+  {% elif page.items %}
+    <p class="results-count">Showing {{ page.offset + 1 }}–{{ page.offset + page.items|length }} of {{ page.total }} items</p>
+    <div class="gallery">
+      {% for item in page.items %}
+        {% set name = item.title or item.filename or item.original_filename or 'Untitled media' %}
+        <article class="card">
+          <a class="card-preview" href="{{ url_for('media_page', media_id=item.media_id) }}" aria-label="Open {{ name }}">
+            <span class="preview-label">{{ 'In trash' if is_trash else item.format|upper }}</span>
+            {% if item.content_url %}
+              <img src="{{ url_for('thumbnail', media_id=item.media_id) }}" loading="lazy" decoding="async" alt="">
+            {% endif %}
+          </a>
+          <div class="card-body">
+            <h2><a href="{{ url_for('media_page', media_id=item.media_id) }}">{{ name }}</a></h2>
+            <p class="card-meta">{{ item.width }} × {{ item.height }}{% if item.is_animated %} · Animated{% endif %}{% if item.author %} · {{ item.author.discord_username }}{% endif %}</p>
+            <ul class="chips" aria-label="Tags">
+              {% for tag in item.tags %}
+                <li><a href="{{ url_for(active).include_query_params(tag=tag) }}">{{ tag }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    {% if previous or next_page %}
+      <nav class="pagination" aria-label="Results pages">
+        {% if previous %}<a class="button secondary" href="{{ previous }}" rel="prev">← Previous</a>{% endif %}
+        {% if next_page %}<a class="button secondary" href="{{ next_page }}" rel="next">Next →</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <section class="empty panel">
+      {% if values.get('q') or values.get('tag') or values.get('filename') or values.get('author_id') or values.get('format') or values.get('is_animated') or values.get('has_transparency') or values.get('min_width') or values.get('min_height') or values.get('min_duration_ms') or values.get('min_average_fps') %}
+        <h2>No matching media</h2><a class="button secondary" href="{{ url_for(active) }}">Clear filters</a>
+      {% elif is_trash %}
+        <h2>Trash is empty</h2><a class="button secondary" href="{{ url_for('browse') }}">Back to browse</a>
+      {% else %}
+        <h2>The library is empty</h2><a class="button primary" href="{{ url_for('add_media') }}">Add your first file</a>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

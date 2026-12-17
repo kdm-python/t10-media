@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block main_class %}home{% endblock %}
+{% block content %}
+  <section class="hero shell">
+    <h1>{{ title_html|safe }}</h1>
+    <figure class="hero-image">
+      <img src="{{ url_for('site_asset', asset_path='images/streamer_games_win.jpeg') }}"
+           width="447" height="447" alt="T10Nat at the Streamer Games">
+    </figure>
+    <div class="intro prose">{{ intro_html|safe }}</div>
+    <a class="button primary hero-button" href="{{ url_for('browse') }}">
+      Browse the library <span aria-hidden="true">→</span>
+    </a>
+  </section>
+{% endblock %}

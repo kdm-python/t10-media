@@ -80,12 +80,32 @@ class LocalStorage:
         digest, _, extension = filename.partition(".")
         if key != self.original_key(digest, extension):
             raise StorageError("Invalid original storage key")
+        return self._managed_path(key, create=create)
+
+    def _managed_path(self, key: str, *, create: bool = False) -> Path:
+        filename = key.rsplit("/", 1)[-1]
         _directory(self.root, create=False, private=False)
         path = self.root
         for part in key.split("/")[:-1]:
             path /= part
             _directory(path, create=create)
         return path / filename
+
+    def _thumbnail_path(self, digest: str, *, create: bool = False) -> Path:
+        if not _DIGEST.fullmatch(digest):
+            raise StorageError("Invalid thumbnail digest")
+        return self._managed_path(f"thumbnails/v1/{digest[:2]}/{digest}.webp", create=create)
+
+    def read_thumbnail(self, digest: str) -> bytes:
+        with self._open_private_file(self._thumbnail_path(digest)) as file:
+            return file.read()
+
+    def store_thumbnail(self, digest: str, data: bytes) -> None:
+        path = self._thumbnail_path(digest, create=True)
+        with NamedTemporaryFile(dir=path.parent, prefix="preview-", delete_on_close=False) as file:
+            file.write(data)
+            file.close()
+            os.replace(file.name, path)
 
     def open_original(self, key: str) -> BinaryIO:
         return self._open_private_file(self._original_path(key))

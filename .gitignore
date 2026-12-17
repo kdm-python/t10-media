@@ -30,3 +30,6 @@ data/
 *.db-shm
 *.sqlite-wal
 *.sqlite-shm
+
+# VS Code
+.DS_Store

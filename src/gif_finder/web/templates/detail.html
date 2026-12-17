@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "metadata.html" import metadata_fields, author_dialog %}
+{% set name = media.title or media.filename or media.original_filename or 'Untitled media' %}
+{% block page_title %}{{ name }} · {{ app_title }}{% endblock %}
+{% block content %}
+  <a class="back-link" href="{{ url_for(active) }}">← {{ 'Back to trash' if media.deleted_at else 'Back to browse' }}</a>
+  <div class="page-heading detail-heading">
+    <h1>{{ name }}</h1>
+    <ul class="chips" aria-label="Tags">
+      {% for tag in media.tags %}<li><a href="{{ url_for(active).include_query_params(tag=tag) }}">{{ tag }}</a></li>{% endfor %}
+    </ul>
+  </div>
+  {% if media.deleted_at %}
+    <form class="panel form-panel restore-panel" data-api-form="restore" data-media-id="{{ media.media_id }}" method="post">
+      <p>This item is in trash. Restore it to view or download the original.</p>
+      <p class="notice" data-form-status role="status" hidden></p>
+      <noscript><p>Use <a href="/docs">API docs</a> to restore media with JavaScript disabled.</p></noscript>
+      <button type="submit" class="button primary" disabled>Restore to library</button>
+    </form>
+  {% endif %}
+  <div class="detail-grid">
+    {% if media.content_url %}
+      <section class="panel media-panel" aria-label="Original and download">
+        <div class="detail-image">
+          <img src="{{ media.content_url }}" alt="{{ name }}" width="{{ media.width }}" height="{{ media.height }}">
+        </div>
+        <div class="download-actions">
+          <a class="button primary" href="{{ media.content_url }}?download=true">Download original</a>
+          <details>
+            <summary>Choose download name</summary>
+            <form method="get" action="{{ media.content_url }}" class="custom-download">
+              <input type="hidden" name="download" value="true">
+              <div class="field">
+                <label for="download-filename">Download filename</label>
+                <input id="download-filename" name="filename" required maxlength="255" value="{{ media.filename or media.original_filename or '' }}">
+              </div>
+              <button type="submit" class="button secondary">Download copy</button>
+            </form>
+          </details>
+        </div>
+      </section>
+    {% endif %}
+    <section class="panel details-panel">
+      <h2>File details</h2>
+      <dl>
+        <dt>Catalog filename</dt><dd>{{ media.filename or '—' }}</dd>
+        <dt>Original filename</dt><dd>{{ media.original_filename or '—' }}</dd>
+        <dt>Author</dt><dd>{% if media.author %}<a href="{{ url_for(active).include_query_params(author_id=media.author.id) }}">{{ media.author.discord_username }}</a>{% else %}Unknown{% endif %}</dd>
+        <dt>Format</dt><dd>{{ media.format|upper }}</dd>
+        <dt>Resolution</dt><dd>{{ media.width }} × {{ media.height }} px</dd>
+        <dt>File size</dt><dd>{{ '{:,.1f}'.format(media.file_size_bytes / 1024) }} KiB</dd>
+        <dt>Frames</dt><dd>{{ media.frame_count }}</dd>
+        {% if media.duration_ms is not none %}<dt>Duration</dt><dd>{{ '{:g}'.format(media.duration_ms / 1000) }} s</dd>{% endif %}
+        {% if media.average_fps is not none %}<dt>Frame rate</dt><dd>{{ '{:g}'.format(media.average_fps|round(2)) }} FPS</dd>{% endif %}
+        {% if media.has_transparency is not none %}<dt>Transparency</dt><dd>{{ 'Yes' if media.has_transparency else 'No' }}</dd>{% endif %}
+        <dt>Added</dt><dd><time datetime="{{ media.created_at.isoformat() }}">{{ media.created_at.strftime('%d %b %Y') }}</time></dd>
+      </dl>
+      {% if media.description %}<p class="media-description">{{ media.description }}</p>{% endif %}
+      {% if media.source_url and (media.source_url.startswith('https://') or media.source_url.startswith('http://')) %}
+        <p><a href="{{ media.source_url }}" rel="noreferrer">Visit source <span aria-hidden="true">↗</span></a></p>
+      {% endif %}
+    </section>
+  </div>
+  {% if media.content_url %}
+    <details class="panel edit-panel">
+      <summary>Edit media</summary>
+      <form class="form-panel" data-api-form="edit" data-media-id="{{ media.media_id }}" method="post">
+        <div class="field">
+          <label for="filename">Catalog filename</label>
+          <input id="filename" name="filename" maxlength="255" value="{{ media.filename or '' }}" aria-describedby="filename-hint">
+          <small id="filename-hint">Clear this field to use the original filename.</small>
+        </div>
+        {{ metadata_fields(authors, tags, media) }}
+        <p data-form-status class="notice" role="status" hidden></p>
+        <noscript><p>Use <a href="/docs">API docs</a> to edit media with JavaScript disabled.</p></noscript>
+        <div class="form-actions"><button class="button primary" type="submit" disabled>Save changes</button></div>
+      </form>
+    </details>
+    <form class="trash-action" data-api-form="trash" data-media-id="{{ media.media_id }}" method="post">
+      <p class="notice" data-form-status role="status" hidden></p>
+      <button type="submit" class="button danger small" disabled>Move to trash</button>
+    </form>
+    {{ author_dialog() }}
+  {% endif %}
+{% endblock %}

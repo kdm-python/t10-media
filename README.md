@@ -1,7 +1,7 @@
-# GIF Finder
+# T10 Media Finder
 
-Local catalog for GIF and WebP media. The backend has a SQLite catalog, a
-CLI, and an API for importing, searching, and managing media.
+Local catalog for GIF and WebP media with a web library, SQLite catalog,
+CLI, and API.
 
 ## Local setup
 
@@ -14,7 +14,8 @@ uv run alembic upgrade head
 uv run gif-finder
 ```
 
-Open http://localhost:8050/docs for API documentation and
+Open [T10 Media Finder](http://localhost:8050/) for the web library,
+[Swagger UI](http://localhost:8050/docs) for API documentation, and
 http://localhost:8050/health for the application/database connectivity check.
 The health check checks connectivity, not whether migrations are current.
 Migrations are explicit: application startup never creates or changes tables.
@@ -44,6 +45,21 @@ Ingestion creates the media directory on the first import. Automated tests use
 temporary directories for the catalog and media files.
 SQLite connections enable foreign keys, WAL, a five-second busy timeout, and
 explicit transaction control for Python's sqlite3 driver.
+
+## Web library
+
+The same FastAPI process serves the homepage, gallery, forms, and API. Browse
+the gallery to search by filename, tags, or author, and sort by date or media
+properties. Use **Add media** to upload a file or import a direct HTTPS link.
+Open an item to play the original, edit its catalog details, download a copy,
+or move it to trash. Restore items from the **Trash** page.
+
+Edit `src/gif_finder/web/content/intro.md` to update the homepage. Its first
+level-one heading appears above the featured image. The rest appears below it.
+Reload the page to see text changes. Site images live in
+`src/gif_finder/web/static/images/`, and `ASSETS` in `web/views.py` lists the
+files the site serves. Gallery thumbnails are generated on first view and
+cached under `thumbnails/` inside the configured private media directory.
 
 ## Inspect a file
 

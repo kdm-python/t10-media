@@ -1,0 +1,53 @@
+{% macro metadata_fields(authors, tags, media=none) %}
+  <fieldset class="field">
+    <legend>Tags <small>Required · 1 to 5</small></legend>
+    <div class="metadata-tags">
+      {% for i in range(5) %}
+        <input name="tags" aria-label="Tag {{ i + 1 }}" list="known-tags" maxlength="64"
+               placeholder="Tag {{ i + 1 }}" value="{{ media.tags[i] if media and i < media.tags|length else '' }}">
+      {% endfor %}
+    </div>
+    <datalist id="known-tags">{% for tag in tags %}<option value="{{ tag }}"></option>{% endfor %}</datalist>
+  </fieldset>
+  <div class="field">
+    <label for="author">Author <small>Optional</small></label>
+    <div class="inline-fields">
+      <select id="author" name="author_id">
+        <option value="">Unknown author</option>
+        {% for author in authors %}
+          <option value="{{ author.id }}"{% if media and media.author_id == author.id %} selected{% endif %}>{{ author.discord_username }}</option>
+        {% endfor %}
+      </select>
+      <button type="button" class="button secondary" data-open-author hidden>New author</button>
+    </div>
+  </div>
+  <div class="field">
+    <label for="title">Title <small>Optional</small></label>
+    <input id="title" name="title" maxlength="255" value="{{ media.title or '' if media else '' }}">
+  </div>
+  <div class="field">
+    <label for="description">Description <small>Optional</small></label>
+    <textarea id="description" name="description" rows="3" maxlength="10000">{{ media.description or '' if media else '' }}</textarea>
+  </div>
+  <div class="field">
+    <label for="source_url">Source link <small>Optional</small></label>
+    <input type="url" id="source_url" name="source_url" placeholder="https://" value="{{ media.source_url or '' if media else '' }}">
+  </div>
+{% endmacro %}
+
+{% macro author_dialog() %}
+  <dialog id="author-dialog" aria-labelledby="author-dialog-title">
+    <h2 id="author-dialog-title">New author</h2>
+    <form data-author-form>
+      <div class="field">
+        <label for="discord_username">Discord username</label>
+        <input id="discord_username" name="discord_username" maxlength="100" required>
+      </div>
+      <p data-form-status class="notice" role="status" hidden></p>
+      <div class="form-actions">
+        <button type="button" class="button secondary" data-close-author>Cancel</button>
+        <button class="button primary" type="submit">Create author</button>
+      </div>
+    </form>
+  </dialog>
+{% endmacro %}

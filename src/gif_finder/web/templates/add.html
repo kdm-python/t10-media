@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "metadata.html" import metadata_fields, author_dialog %}
+{% block page_title %}Add media · {{ app_title }}{% endblock %}
+{% block content %}
+  <div class="page-heading narrow">
+    <h1>Add media</h1>
+    <p>Upload a GIF or WebP, or import one from a direct HTTPS link.</p>
+  </div>
+  <form class="panel form-panel narrow" data-api-form="import" method="post" enctype="multipart/form-data">
+    <fieldset class="field">
+      <legend>Import from</legend>
+      <div class="source-choice">
+        <label><input name="import_source" type="radio" value="file" checked> File upload</label>
+        <label><input name="import_source" type="radio" value="url"> Direct link</label>
+      </div>
+    </fieldset>
+    <div class="field" data-import-file>
+      <label for="file">GIF or WebP file</label>
+      <input type="file" id="file" name="file" accept=".gif,.webp,image/gif,image/webp" required>
+    </div>
+    <div class="field" data-import-url hidden>
+      <label for="url">Direct HTTPS link to the file</label>
+      <input type="url" id="url" name="url" placeholder="https://" maxlength="8192" required disabled>
+    </div>
+    {{ metadata_fields(authors, tags) }}
+    <p data-form-status class="notice" role="status" hidden></p>
+    <noscript><p>Use <a href="/docs">API docs</a> to import media with JavaScript disabled.</p></noscript>
+    <div class="form-actions">
+      <a class="button secondary" href="{{ url_for('browse') }}">Cancel</a>
+      <button class="button primary" type="submit" disabled>Import media</button>
+    </div>
+  </form>
+  {{ author_dialog() }}
+{% endblock %}

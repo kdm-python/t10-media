@@ -16,6 +16,8 @@ from gif_finder.config import Settings, get_settings
 from gif_finder.db import create_db_engine
 from gif_finder.logging import configure_logging, get_logger
 from gif_finder.services.catalog import MediaNotFound, UnknownAuthor
+from gif_finder.web.views import APP_TITLE
+from gif_finder.web.views import router as web_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -34,12 +36,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.engine.dispose()
             log.info("Application stopped")
 
-    app = FastAPI(title="GIF Finder", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title=APP_TITLE, version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.include_router(create_import_router(settings))
     app.include_router(catalog_router)
     app.include_router(tags)
     app.include_router(authors)
+    app.include_router(web_router)
 
     @app.exception_handler(MediaNotFound)
     async def media_not_found(_request: Request, exc: MediaNotFound) -> JSONResponse:
